@@ -62,3 +62,45 @@ fn branches_held_by_another_worktree_cannot_go_into_a_new_one() {
         .collect();
     assert_eq!(offered, [1]);
 }
+
+#[test]
+fn remote_branches_offer_delete_but_not_rename() {
+    use MenuCommand::GitBranch;
+    let branches = [
+        branch("main", false, true, None),
+        branch("feat", false, false, Some("origin/feat")),
+        branch("origin/feat", true, false, None),
+        branch("origin/main", true, false, None),
+    ];
+    let remote = branch_ops(2, &branches, &[], &[], false);
+    assert!(remote.contains(&MenuEntry::Item(GitBranch(BranchOp::Delete, 2), true)));
+    assert!(
+        !remote
+            .iter()
+            .any(|e| matches!(e, MenuEntry::Item(GitBranch(BranchOp::Rename, 2), _)))
+    );
+    // 忙的时候远程删除置灰。
+    let busy = branch_ops(2, &branches, &[], &[], true);
+    assert!(busy.contains(&MenuEntry::Item(GitBranch(BranchOp::Delete, 2), false)));
+    // 当前本地分支仍然没有删除。
+    let current = branch_ops(0, &branches, &[], &[], false);
+    assert!(
+        !current
+            .iter()
+            .any(|e| matches!(e, MenuEntry::Item(GitBranch(BranchOp::Delete, 0), _)))
+    );
+}
+
+#[test]
+fn split_upstream_picks_the_longest_remote_prefix() {
+    let remotes = ["my/fork".to_owned(), "origin".to_owned(), "my".to_owned()];
+    assert_eq!(
+        split_upstream("my/fork/feat", &remotes),
+        Some(("my/fork", "feat"))
+    );
+    assert_eq!(
+        split_upstream("origin/dev", &remotes),
+        Some(("origin", "dev"))
+    );
+    assert_eq!(split_upstream("other/dev", &remotes), None);
+}

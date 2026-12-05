@@ -210,6 +210,39 @@ fn a_tag_can_be_pushed_and_deleted_from_the_remote() {
     let _ = remove_repo(&dir);
 }
 
+#[test]
+fn a_remote_branch_can_be_deleted() {
+    let Some(git) = git_with_shell(Shell::with_vars(std::env::vars_os().collect())) else {
+        return;
+    };
+    let dir = crate::test_util::scratch("remote-branch-delete");
+    let root = winc_config::files::canonicalize(&dir).unwrap();
+    let source = root.join("source");
+    std::fs::create_dir(&source).unwrap();
+    git.operate(&source, &["init", "-b", "main"]).unwrap();
+    commit_first(&git, &source);
+    git.operate(&source, &["branch", "feat"]).unwrap();
+    git.operate(&root, &["init", "--bare", "-b", "main", "bare"])
+        .unwrap();
+    let bare = root.join("bare");
+    let url = bare.to_str().unwrap();
+    git.operate(&source, &["remote", "add", "--", "origin", url])
+        .unwrap();
+    git.operate(&source, &["push", "-u", "origin", "main", "feat"])
+        .unwrap();
+
+    let exists = || {
+        git.operate(&bare, &["rev-parse", "--verify", "refs/heads/feat"])
+            .is_ok()
+    };
+    assert!(exists());
+    git.delete_remote_branch(&source, "origin", "feat").unwrap();
+    assert!(!exists());
+    // 远程已无该分支：再删一次时改为 prune，不报错。
+    git.delete_remote_branch(&source, "origin", "feat").unwrap();
+    let _ = remove_repo(&dir);
+}
+
 fn first_commit(root: &Path) {
     copy_template(root, Template::FirstCommit, |dir| {
         let git = real_git().unwrap();
